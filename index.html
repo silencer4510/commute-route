@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0F3D5E">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="通勤ルート">
+  <meta name="description" content="今から出るときの通勤ルートを、Googleマップの乗換案内で開きます。">
+  <title>通勤ルート</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <style>
+    :root {
+      --navy: #0F3D5E;
+      --navy-dark: #0A2D46;
+      --orange: #E8913A;
+      --orange-soft: #FDF0E3;
+      --bg: #F3F1EC;
+      --card: #FFFFFF;
+      --text: #1A2330;
+      --muted: #5C6B7A;
+      --line: #E2DED6;
+      --ok: #2C6E5A;
+      --danger: #B42318;
+      --shadow: 0 8px 24px rgba(15, 61, 94, 0.08);
+      --radius: 16px;
+      --tap: 48px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100dvh;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    button, input, select, textarea { font: inherit; }
+
+    .app {
+      max-width: 440px;
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+    }
+
+    header.top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    header.top img {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+    }
+    header.top h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      letter-spacing: 0.02em;
+    }
+    .places {
+      margin: 0 0 4px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .now {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin: 0 0 16px;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: #E8E4DC;
+      padding: 6px;
+      border-radius: 14px;
+      margin-bottom: 16px;
+    }
+    .tabs button {
+      min-height: var(--tap);
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: #3D4A56;
+      font-weight: 700;
+      font-size: 1.05rem;
+      cursor: pointer;
+    }
+    .tabs button[aria-selected="true"] {
+      background: var(--navy);
+      color: #fff;
+    }
+
+    .list { display: flex; flex-direction: column; gap: 14px; }
+
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 16px 16px 14px;
+      box-shadow: var(--shadow);
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .route-name {
+      font-size: 1.25rem;
+      font-weight: 800;
+      margin: 0;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #E8EEF3;
+      color: var(--navy);
+    }
+    .badge.fav {
+      background: var(--orange-soft);
+      color: #8A4B0F;
+    }
+    .summary {
+      margin: 0 0 14px;
+      font-size: 0.98rem;
+      color: var(--text);
+    }
+    .note {
+      margin: -6px 0 14px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .btn-main {
+      display: block;
+      width: 100%;
+      min-height: 56px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--navy);
+      color: #fff;
+      font-weight: 700;
+      font-size: 1.05rem;
+      text-decoration: none;
+      text-align: center;
+      line-height: 56px;
+      cursor: pointer;
+    }
+    .btn-main:active { background: var(--navy-dark); }
+
+    .legs-label {
+      margin: 14px 0 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    .legs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .leg {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #FAF9F6;
+      color: var(--navy);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+    .hint {
+      margin: 10px 0 0;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .toolbar {
+      margin-top: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .btn-ghost, .btn-danger, .btn-sub {
+      min-height: var(--tap);
+      border-radius: 12px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .btn-ghost {
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--navy);
+    }
+    .btn-sub {
+      border: 0;
+      background: var(--navy);
+      color: #fff;
+    }
+    .btn-danger {
+      border: 1px solid #F0C8C4;
+      background: #FDF4F3;
+      color: var(--danger);
+    }
+
+    .help {
+      margin-top: 24px;
+      padding: 14px 16px;
+      background: #EAE7E0;
+      border-radius: 14px;
+      font-size: 0.88rem;
+      color: #3D4A56;
+    }
+    .help h2 {
+      margin: 0 0 8px;
+      font-size: 0.95rem;
+    }
+    .help ol { margin: 0; padding-left: 1.2em; }
+    .help li { margin: 0.3em 0; }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 28px 12px;
+    }
+
+    /* Editor */
+    .overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      z-index: 20;
+      overflow: auto;
+      padding: env(safe-area-inset-top) 16px 32px;
+    }
+    .overlay.open { display: block; }
+    .overlay-inner {
+      max-width: 440px;
+      margin: 0 auto;
+    }
+    .overlay h2 { margin: 12px 0 16px; font-size: 1.2rem; }
+    .route-edit-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+    .edit-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #fff;
+      border-radius: 12px;
+      padding: 10px 12px;
+      box-shadow: var(--shadow);
+    }
+    .edit-row .meta { flex: 1; min-width: 0; }
+    .edit-row strong { display: block; }
+    .edit-row span { font-size: 0.8rem; color: var(--muted); }
+    .edit-row button {
+      min-height: 40px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--navy);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .edit-row button.del {
+      color: var(--danger);
+      border-color: #F0C8C4;
+    }
+
+    form.editor {
+      background: #fff;
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      display: none;
+    }
+    form.editor.show { display: block; }
+    form.editor label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin: 12px 0 6px;
+    }
+    form.editor label:first-child { margin-top: 0; }
+    form.editor input[type="text"],
+    form.editor textarea,
+    form.editor select {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #FAF9F6;
+    }
+    form.editor textarea { min-height: 72px; resize: vertical; }
+    .dir-picks {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+    }
+    .dir-picks label {
+      margin: 0;
+      font-weight: 700;
+      font-size: 0.85rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-height: 44px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #FAF9F6;
+    }
+    .leg-editor { display: flex; flex-direction: column; gap: 8px; }
+    .leg-line {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto;
+      gap: 6px;
+      align-items: center;
+    }
+    .leg-line input { min-width: 0; }
+    .leg-line .arrow { color: var(--muted); font-weight: 700; }
+    .leg-line .rm {
+      min-height: 40px;
+      min-width: 40px;
+      border: 0;
+      background: transparent;
+      color: var(--danger);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .form-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0,0,0,0);
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="top">
+      <img src="./icons/icon-192.png" alt="">
+      <h1>通勤ルート</h1>
+    </header>
+    <p class="places">新浦安駅　／　錦糸町駅（北口）</p>
+    <p class="now" id="nowLine"></p>
+
+    <div class="tabs" role="tablist" aria-label="行きか帰りか">
+      <button type="button" id="tabOut" role="tab" aria-selected="false">行き</button>
+      <button type="button" id="tabIn" role="tab" aria-selected="false">帰り</button>
+    </div>
+
+    <div class="list" id="routeList"></div>
+
+    <div class="toolbar">
+      <button type="button" class="btn-ghost" id="openEditor">ルートを編集する</button>
+    </div>
+
+    <section class="help">
+      <h2>ホーム画面に置くには</h2>
+      <ol>
+        <li>iPhone は Safari でこの画面を開き、共有ボタンから「ホーム画面に追加」を選びます。</li>
+        <li>Android は Chrome で開き、右上のメニューから「ホーム画面に追加」または「アプリをインストール」を選びます。</li>
+        <li>この画面は https のアドレスで開いている必要があります。最初に開いたとき、正午より前は行き、正午以降は帰りが選ばれます。通信がなくてもルートの一覧は見られますが、乗換案内を開くときは通信が必要です。</li>
+      </ol>
+    </section>
+  </div>
+
+  <div class="overlay" id="editorOverlay" aria-modal="true" role="dialog" aria-labelledby="editorTitle">
+    <div class="overlay-inner">
+      <h2 id="editorTitle">ルートの編集</h2>
+      <div class="route-edit-list" id="editList"></div>
+      <div class="toolbar">
+        <button type="button" class="btn-sub" id="addRoute">新しいルートを追加</button>
+        <button type="button" class="btn-ghost" id="restoreDefaults">最初の4本に戻す</button>
+        <button type="button" class="btn-ghost" id="closeEditor">閉じる</button>
+      </div>
+
+      <form class="editor" id="routeForm">
+        <input type="hidden" id="editId">
+        <label for="editName">名前</label>
+        <input type="text" id="editName" required placeholder="例：A" maxlength="20">
+
+        <label>使う向き</label>
+        <div class="dir-picks">
+          <label><input type="radio" name="directions" value="both" checked> 両方</label>
+          <label><input type="radio" name="directions" value="outbound"> 行きのみ</label>
+          <label><input type="radio" name="directions" value="inbound"> 帰りのみ</label>
+        </div>
+
+        <label for="editBadge">目印（任意）</label>
+        <input type="text" id="editBadge" placeholder="例：よく使う" maxlength="20">
+
+        <label for="editSummaryOut">行きの経路</label>
+        <textarea id="editSummaryOut" placeholder="例：新浦安 → 武蔵野線 → 西船橋 → 錦糸町"></textarea>
+
+        <label for="editSummaryIn">帰りの経路</label>
+        <textarea id="editSummaryIn" placeholder="例：錦糸町 → 総武線 → 西船橋 → 新浦安"></textarea>
+
+        <label for="editNote">メモ（任意）</label>
+        <textarea id="editNote" placeholder="平日のみ、乗り場など"></textarea>
+
+        <label>行きの区間（駅名）</label>
+        <div class="leg-editor" id="legsOut"></div>
+        <button type="button" class="btn-ghost" id="addLegOut" style="margin-top:8px;width:100%">行きの区間を足す</button>
+
+        <label>帰りの区間（駅名）</label>
+        <div class="leg-editor" id="legsIn"></div>
+        <button type="button" class="btn-ghost" id="addLegIn" style="margin-top:8px;width:100%">帰りの区間を足す</button>
+
+        <div class="form-actions">
+          <button type="submit" class="btn-sub">この内容で保存</button>
+          <button type="button" class="btn-ghost" id="cancelForm">やめる</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "commute-routes-v1";
+
+      const DEFAULT_ROUTES = [
+        {
+          id: "a",
+          name: "A",
+          badge: "よく使う",
+          directions: "both",
+          summaryOut: "新浦安 → 武蔵野線 → 西船橋 → 総武線（各駅） → 錦糸町",
+          summaryIn: "錦糸町 → 総武線（各駅） → 西船橋 → 武蔵野線 → 新浦安",
+          note: "",
+          legsOut: [
+            { from: "新浦安駅", to: "西船橋駅", label: "新浦安→西船橋" },
+            { from: "西船橋駅", to: "錦糸町駅", label: "西船橋→錦糸町" }
+          ],
+          legsIn: [
+            { from: "錦糸町駅", to: "西船橋駅", label: "錦糸町→西船橋" },
+            { from: "西船橋駅", to: "新浦安駅", label: "西船橋→新浦安" }
+          ]
+        },
+        {
+          id: "b",
+          name: "B",
+          badge: "",
+          directions: "both",
+          summaryOut: "新浦安 → 京葉線 → 東京 → 山手線／京浜東北線 → 秋葉原 → 総武線 → 錦糸町",
+          summaryIn: "錦糸町 → 総武線 → 秋葉原 → 山手線／京浜東北線 → 東京 → 京葉線 → 新浦安",
+          note: "",
+          legsOut: [
+            { from: "新浦安駅", to: "東京駅", label: "新浦安→東京" },
+            { from: "東京駅", to: "秋葉原駅", label: "東京→秋葉原" },
+            { from: "秋葉原駅", to: "錦糸町駅", label: "秋葉原→錦糸町" }
+          ],
+          legsIn: [
+            { from: "錦糸町駅", to: "秋葉原駅", label: "錦糸町→秋葉原" },
+            { from: "秋葉原駅", to: "東京駅", label: "秋葉原→東京" },
+            { from: "東京駅", to: "新浦安駅", label: "東京→新浦安" }
+          ]
+        },
+        {
+          id: "c",
+          name: "C",
+          badge: "帰りのみ",
+          directions: "inbound",
+          summaryOut: "",
+          summaryIn: "錦糸町 → 都営バス 錦18 → 新木場 → 京葉線 → 新浦安",
+          note: "都営バス「錦18」（錦糸町駅前〜新木場駅前）は平日のみ運行で、土日祝は出ません。乗り場は錦糸町駅前（南口）1番のりば。終バスは19時台です。",
+          legsOut: [],
+          legsIn: [
+            { from: "錦糸町駅前", to: "新木場駅前", label: "錦糸町→新木場（バス）" },
+            { from: "新木場駅", to: "新浦安駅", label: "新木場→新浦安" }
+          ]
+        },
+        {
+          id: "d",
+          name: "D",
+          badge: "地下鉄1日券向き",
+          directions: "both",
+          summaryOut: "新浦安 → 京葉線 → 新木場 → 有楽町線 → 月島 → 大江戸線 → 清澄白河 → 半蔵門線 → 錦糸町",
+          summaryIn: "錦糸町 → 半蔵門線 → 清澄白河 → 大江戸線 → 月島 → 有楽町線 → 新木場 → 京葉線 → 新浦安",
+          note: "乗換の月島・清澄白河は、公開の乗換案内で確認済みです。めったに使わないルートです。",
+          legsOut: [
+            { from: "新浦安駅", to: "新木場駅", label: "新浦安→新木場" },
+            { from: "新木場駅", to: "月島駅", label: "新木場→月島" },
+            { from: "月島駅", to: "清澄白河駅", label: "月島→清澄白河" },
+            { from: "清澄白河駅", to: "錦糸町駅", label: "清澄白河→錦糸町" }
+          ],
+          legsIn: [
+            { from: "錦糸町駅", to: "清澄白河駅", label: "錦糸町→清澄白河" },
+            { from: "清澄白河駅", to: "月島駅", label: "清澄白河→月島" },
+            { from: "月島駅", to: "新木場駅", label: "月島→新木場" },
+            { from: "新木場駅", to: "新浦安駅", label: "新木場→新浦安" }
+          ]
+        }
+      ];
+
+      function mapsUrl(origin, destination) {
+        const url = new URL("https://www.google.com/maps/dir/");
+        url.searchParams.set("api", "1");
+        url.searchParams.set("origin", origin);
+        url.searchParams.set("destination", destination);
+        url.searchParams.set("travelmode", "transit");
+        return url.toString();
+      }
+
+      function cloneDefaults() {
+        return JSON.parse(JSON.stringify(DEFAULT_ROUTES));
+      }
+
+      function loadRoutes() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return cloneDefaults();
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed) || parsed.length === 0) return cloneDefaults();
+          return parsed;
+        } catch (err) {
+          return cloneDefaults();
+        }
+      }
+
+      function saveRoutes(routes) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(routes));
+      }
+
+      function esc(text) {
+        return String(text == null ? "" : text)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function pad(n) { return String(n).padStart(2, "0"); }
+
+      function nowParts() {
+        const d = new Date();
+        return { date: d, hour: d.getHours(), minute: d.getMinutes() };
+      }
+
+      function defaultDirection() {
+        return nowParts().hour < 12 ? "outbound" : "inbound";
+      }
+
+      function endpoints(route, inbound) {
+        const legs = inbound ? route.legsIn : route.legsOut;
+        if (legs && legs.length) {
+          return { origin: legs[0].from, destination: legs[legs.length - 1].to };
+        }
+        return inbound
+          ? { origin: "錦糸町駅", destination: "新浦安駅" }
+          : { origin: "新浦安駅", destination: "錦糸町駅" };
+      }
+
+      function applies(route, inbound) {
+        if (route.directions === "both") return true;
+        return inbound ? route.directions === "inbound" : route.directions === "outbound";
+      }
+
+      let routes = loadRoutes();
+      let direction = defaultDirection();
+      let editingId = null;
+
+      const tabOut = document.getElementById("tabOut");
+      const tabIn = document.getElementById("tabIn");
+      const listEl = document.getElementById("routeList");
+      const nowLine = document.getElementById("nowLine");
+
+      function renderClock() {
+        const { date, hour } = nowParts();
+        const time = pad(hour) + ":" + pad(date.getMinutes());
+        const auto = hour < 12 ? "行き" : "帰り";
+        const shown = direction === "inbound" ? "帰り" : "行き";
+        nowLine.textContent = "いま " + time + " ・ " + shown + "を表示";
+        nowLine.dataset.time = time;
+        nowLine.dataset.auto = auto;
+      }
+
+      function setDirection(next) {
+        direction = next;
+        tabOut.setAttribute("aria-selected", next === "outbound" ? "true" : "false");
+        tabIn.setAttribute("aria-selected", next === "inbound" ? "true" : "false");
+        renderClock();
+        renderList();
+      }
+
+      function renderList() {
+        const inbound = direction === "inbound";
+        const shown = routes.filter((route) => applies(route, inbound));
+        if (!shown.length) {
+          listEl.innerHTML = '<p class="empty">この向きのルートはまだありません。「ルートを編集する」から追加できます。</p>';
+          return;
+        }
+        listEl.innerHTML = shown.map((route) => {
+          const summary = inbound ? route.summaryIn : route.summaryOut;
+          const { origin, destination } = endpoints(route, inbound);
+          const mainHref = mapsUrl(origin, destination);
+          const legs = inbound ? (route.legsIn || []) : (route.legsOut || []);
+          const badge = route.badge
+            ? '<span class="badge' + (route.badge === "よく使う" ? " fav" : "") + '">' + esc(route.badge) + "</span>"
+            : "";
+          const note = route.note ? '<p class="note">' + esc(route.note) + "</p>" : "";
+          const legButtons = legs.map((leg) => {
+            const label = leg.label || (leg.from + "→" + leg.to);
+            return '<a class="leg" href="' + esc(mapsUrl(leg.from, leg.to)) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + "</a>";
+          }).join("");
+          return (
+            '<article class="card" data-id="' + esc(route.id) + '">' +
+              '<div class="card-head"><h2 class="route-name">ルート ' + esc(route.name) + "</h2>" + badge + "</div>" +
+              '<p class="summary">' + esc(summary || "") + "</p>" +
+              note +
+              '<a class="btn-main" href="' + esc(mainHref) + '" target="_blank" rel="noopener noreferrer">目的地まで（いま出発）</a>' +
+              (legs.length ? '<p class="legs-label">このルートの区間（時刻の確認用）</p><div class="legs">' + legButtons + "</div>" : "") +
+              '<p class="hint">Googleマップは別のルートを出すことがあります。区間のボタンで、この経路の時刻を確認できます。</p>' +
+            "</article>"
+          );
+        }).join("");
+      }
+
+      tabOut.addEventListener("click", function () { setDirection("outbound"); });
+      tabIn.addEventListener("click", function () { setDirection("inbound"); });
+
+      /* Editor */
+      const overlay = document.getElementById("editorOverlay");
+      const editList = document.getElementById("editList");
+      const form = document.getElementById("routeForm");
+
+      function openEditor() {
+        overlay.classList.add("open");
+        hideForm();
+        renderEditList();
+      }
+      function closeEditor() {
+        overlay.classList.remove("open");
+        hideForm();
+        renderList();
+      }
+
+      function hideForm() {
+        form.classList.remove("show");
+        editingId = null;
+        form.reset();
+      }
+
+      function renderEditList() {
+        editList.innerHTML = routes.map((route) => {
+          const dirLabel = route.directions === "inbound" ? "帰りのみ" : route.directions === "outbound" ? "行きのみ" : "行きと帰り";
+          const badge = route.badge ? " ・ " + route.badge : "";
+          return (
+            '<div class="edit-row" data-id="' + esc(route.id) + '">' +
+              '<div class="meta"><strong>ルート ' + esc(route.name) + "</strong><span>" + esc(dirLabel + badge) + "</span></div>" +
+              '<button type="button" class="ed">編集</button>' +
+              '<button type="button" class="del">削除</button>' +
+            "</div>"
+          );
+        }).join("");
+      }
+
+      editList.addEventListener("click", function (event) {
+        const row = event.target.closest(".edit-row");
+        if (!row) return;
+        const id = row.getAttribute("data-id");
+        if (event.target.classList.contains("ed")) openForm(id);
+        if (event.target.classList.contains("del")) deleteRoute(id);
+      });
+
+      function deleteRoute(id) {
+        const route = routes.find((r) => r.id === id);
+        if (!route) return;
+        if (!confirm("ルート " + route.name + " を削除しますか？")) return;
+        routes = routes.filter((r) => r.id !== id);
+        saveRoutes(routes);
+        hideForm();
+        renderEditList();
+      }
+
+      function addLegRow(container, from, to) {
+        const line = document.createElement("div");
+        line.className = "leg-line";
+        const a = document.createElement("input");
+        a.type = "text";
+        a.placeholder = "出発の駅";
+        a.value = from || "";
+        const arrow = document.createElement("span");
+        arrow.className = "arrow";
+        arrow.textContent = "→";
+        const b = document.createElement("input");
+        b.type = "text";
+        b.placeholder = "到着の駅";
+        b.value = to || "";
+        const rm = document.createElement("button");
+        rm.type = "button";
+        rm.className = "rm";
+        rm.setAttribute("aria-label", "この区間を削除");
+        rm.textContent = "×";
+        rm.addEventListener("click", function () { line.remove(); });
+        line.append(a, arrow, b, rm);
+        container.appendChild(line);
+      }
+
+      function fillLegs(containerId, legs) {
+        const box = document.getElementById(containerId);
+        box.innerHTML = "";
+        const list = legs && legs.length ? legs : [{ from: "", to: "" }];
+        list.forEach((leg) => addLegRow(box, leg.from, leg.to));
+      }
+
+      function readLegs(containerId) {
+        const lines = document.getElementById(containerId).querySelectorAll(".leg-line");
+        const legs = [];
+        lines.forEach((line) => {
+          const inputs = line.querySelectorAll("input");
+          const from = inputs[0].value.trim();
+          const to = inputs[1].value.trim();
+          if (from && to) {
+            const shortFrom = from.replace(/駅前$/, "").replace(/駅$/, "");
+            const shortTo = to.replace(/駅前$/, "").replace(/駅$/, "");
+            legs.push({ from: from, to: to, label: shortFrom + "→" + shortTo });
+          }
+        });
+        return legs;
+      }
+
+      function openForm(id) {
+        const route = id ? routes.find((r) => r.id === id) : {
+          id: "",
+          name: "",
+          badge: "",
+          directions: "both",
+          summaryOut: "",
+          summaryIn: "",
+          note: "",
+          legsOut: [],
+          legsIn: []
+        };
+        editingId = route.id || null;
+        document.getElementById("editId").value = route.id || "";
+        document.getElementById("editName").value = route.name || "";
+        document.getElementById("editBadge").value = route.badge || "";
+        document.getElementById("editSummaryOut").value = route.summaryOut || "";
+        document.getElementById("editSummaryIn").value = route.summaryIn || "";
+        document.getElementById("editNote").value = route.note || "";
+        const dir = route.directions || "both";
+        form.querySelectorAll('input[name="directions"]').forEach((el) => {
+          el.checked = el.value === dir;
+        });
+        fillLegs("legsOut", route.legsOut);
+        fillLegs("legsIn", route.legsIn);
+        form.classList.add("show");
+        document.getElementById("editName").focus();
+        form.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        const name = document.getElementById("editName").value.trim();
+        if (!name) {
+          alert("名前を入れてください。");
+          return;
+        }
+        const directions = (form.querySelector('input[name="directions"]:checked') || {}).value || "both";
+        const next = {
+          id: document.getElementById("editId").value || ("r-" + Date.now()),
+          name: name,
+          badge: document.getElementById("editBadge").value.trim(),
+          directions: directions,
+          summaryOut: document.getElementById("editSummaryOut").value.trim(),
+          summaryIn: document.getElementById("editSummaryIn").value.trim(),
+          note: document.getElementById("editNote").value.trim(),
+          legsOut: readLegs("legsOut"),
+          legsIn: readLegs("legsIn")
+        };
+        const index = routes.findIndex((r) => r.id === next.id);
+        if (index >= 0) routes[index] = next;
+        else routes.push(next);
+        saveRoutes(routes);
+        hideForm();
+        renderEditList();
+      });
+
+      document.getElementById("openEditor").addEventListener("click", openEditor);
+      document.getElementById("closeEditor").addEventListener("click", closeEditor);
+      document.getElementById("cancelForm").addEventListener("click", hideForm);
+      document.getElementById("addRoute").addEventListener("click", function () { openForm(null); });
+      document.getElementById("addLegOut").addEventListener("click", function () {
+        addLegRow(document.getElementById("legsOut"), "", "");
+      });
+      document.getElementById("addLegIn").addEventListener("click", function () {
+        addLegRow(document.getElementById("legsIn"), "", "");
+      });
+      document.getElementById("restoreDefaults").addEventListener("click", function () {
+        if (!confirm("最初の4本のルートに戻します。いまの変更は消えます。よろしいですか？")) return;
+        routes = cloneDefaults();
+        saveRoutes(routes);
+        hideForm();
+        renderEditList();
+      });
+
+      /* PWA */
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("./sw.js").catch(function () { /* オフライン登録に失敗しても画面は使える */ });
+      }
+
+      /* For headless tests */
+      window.__commuteTest = {
+        mapsUrl: mapsUrl,
+        getRoutes: function () { return routes; },
+        getDirection: function () { return direction; },
+        setDirection: setDirection,
+        getLinks: function () {
+          return Array.prototype.map.call(document.querySelectorAll("a[href*='google.com/maps']"), function (a) {
+            return { text: a.textContent.trim(), href: a.href };
+          });
+        }
+      };
+
+      setDirection(direction);
+      renderClock();
+      setInterval(renderClock, 30000);
+    })();
+  </script>
+</body>
+</html>
